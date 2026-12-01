@@ -368,7 +368,7 @@ textarea{width:100%;min-height:90px;background:rgba(255,255,255,.06);border:1px 
 /* ======================= estado ======================= */
 const DEF={
   inicio:"2027-02-01", odoIni:0, socEnt:null, recOk:0,
-  gas:5.89, gasAuto:1, kml:7.8, seguroCiv:2400, ipvaCiv:2400, revCiv:2500, revCivKm:10000, pneuCiv:3000, pneuCivKm:55000, ipcaBase:"2026-11",
+  gas:5.89, gasAuto:1, kml:7.8, kmlMis:9.5, kmlEst:13.5, seguroCiv:2400, ipvaCiv:2400, revCiv:2500, revCivKm:10000, pneuCiv:3000, pneuCivKm:55000, ipcaBase:"2026-11",
   parcela:1200, nParc:75, ct:{preco:165000,civic:71094,cash:0,depOra1:15,depOra:7,depCiv:4}, seguroOra:3400, seguros:[], ipvas:[], faturas:[],
   kmPlan:1000, bat:58.3, medidor:0, tarifa:1.15, kwh100:16.7, perdas:10, contasKey:"", ipvaOra:0, revOra:1000, revOraKm:24000, pneuOra:5150, pneuOraKm:45000
 };
@@ -659,7 +659,7 @@ function detail(e,iv,td){const D=[];const add=(l,v,h)=>{if(v!=null&&v!=="")D.pus
   } else if(e.type==="km"){add("Data",d); add("Odômetro",fmt(num(e.odo))+" km");
     if(iv){add("Km desde a leitura anterior",fmt(iv.km)+" km");const g=iv.km/(e.kml??S.kml)*(e.gas??S.gas);add("Civic gastaria no trecho",brl2(g)+" de gasolina")}
   } else {add("Data",d); add("Categoria",esc(e.cat||"Despesa")); add("Valor",brl2(num(e.valor)||0)); if(e.desc) add("Descrição",esc(e.desc))}
-  if(e.gas) add("Gasolina de referência",brl2(e.gas)+"/L · "+fmt(e.kml??S.kml,1)+" km/l");
+  if(e.gas) add("Gasolina de referência",brl2(e.gas)+"/L · "+fmt(e.kml??S.kml,1)+" km/l"+(e.perfil?" ("+PNAME[e.perfil]+")":""));
   if(e.anexos&&e.anexos.length)D.push(`<div class="anxrow"><span>Anexos</span><div class="anxl">${anxChips(e.anexos,false)}</div></div>`);
   D.push(`<div class="acts"><button class="btn sm edit" data-edit="${esc(e.id)}">✎ Editar</button></div>`);
   return D.join("")}
@@ -744,12 +744,26 @@ function odoBlock(opt){const lo=lastOdo();return `<div class="odo">
   <div class="lbl" style="display:flex;justify-content:space-between"><span>Odômetro ${opt?"<small style='color:var(--tx3)'>· opcional</small>":""}</span><span id="odoDelta" style="color:var(--tx3)"></span></div>
   <div class="row"><button class="st" data-d="-1">−</button><input class="num" id="fOdo" inputmode="numeric" value="" placeholder="${fmt(lo)}"><button class="st" data-d="1">+</button></div>
   <input type="range" id="odoR" min="0" max="1000" step="1" value="0">
-  <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--tx3)"><span>última: ${fmt(lo)} km</span><span>+1.000 km</span></div></div>`}
+  <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--tx3)"><span>última: ${fmt(lo)} km</span><span>+1.000 km</span></div>
+  <div class="lbl" style="margin-top:14px;display:flex;justify-content:space-between"><span>Tipo de trajeto <small style="color:var(--tx3)">· para estimar o Civic</small></span><span id="perfHint" style="color:var(--tx3)"></span></div>
+  <div class="seg" id="perfSeg" style="margin-top:6px"><div class="ind"></div><button data-t="u" class="on">Urbano</button><button data-t="m">Misto</button><button data-t="e">Estrada</button></div></div>`}
+/* perfil de trajeto do Civic: urbano / misto / estrada */
+const PNAME={u:"urbano",m:"misto",e:"estrada"};
+const kmlOf=p=>p==="e"?(S.kmlEst||13.5):p==="m"?(S.kmlMis||9.5):S.kml;
+function setPerf(t,sug){const sg=document.getElementById("perfSeg");if(!sg)return;FS.perf=t;
+  sg.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));segInd(sg);
+  const h=document.getElementById("perfHint");if(h)h.textContent=(sug?"sugerido · ":"")+"Civic "+fmt(kmlOf(t),1)+" km/l"}
+function autoPerf(lo){if(FS.perfTouched||EDIT)return;const km=(FS.odo||lo)-lo;if(!(km>0))return setPerf("u");
+  const d=document.getElementById("fDate"),cur=d&&d.value?Date.parse(d.value):Date.now();
+  const prev=E.filter(e=>num(e.odo)>0&&num(e.odo)<=lo).sort((a,b)=>num(b.odo)-num(a.odo))[0];
+  const pd=prev?Date.parse(prev.date):Date.parse(S.inicio),dias=Math.max(1,Math.round((cur-pd)/864e5));
+  if(km>=200&&km/dias>=150)setPerf("e",true);else setPerf("u")}
 function wireOdo(){const lo=lastOdo(),inp=document.getElementById("fOdo"),r=document.getElementById("odoR"),dl=document.getElementById("odoDelta");if(!inp)return;
-  FS.odoTouched=false;
-  const show=v=>{inp.value=v>lo?fmt(v):"";dl.textContent=v>lo?"+"+fmt(v-lo)+" km":"arraste para ajustar";FS.odo=v>lo?v:null;upd()};
+  FS.odoTouched=false;FS.perfTouched=false;
+  const sg=document.getElementById("perfSeg");if(sg){mkSeg(sg,t=>{FS.perfTouched=true;setPerf(t)});setPerf("u")}
+  const show=v=>{inp.value=v>lo?fmt(v):"";dl.textContent=v>lo?"+"+fmt(v-lo)+" km":"arraste para ajustar";FS.odo=v>lo?v:null;autoPerf(lo);upd()};
   r.oninput=()=>{FS.odoTouched=true;show(lo+ +r.value)};
-  inp.oninput=()=>{const v=num(inp.value);if(v!=null){FS.odo=v>lo?v:null;r.value=Math.max(0,Math.min(1000,v-lo));dl.textContent=v>lo?"+"+fmt(v-lo)+" km":"menor que a última"}upd()};
+  inp.oninput=()=>{const v=num(inp.value);if(v!=null){FS.odo=v>lo?v:null;r.value=Math.max(0,Math.min(1000,v-lo));dl.textContent=v>lo?"+"+fmt(v-lo)+" km":"menor que a última"}autoPerf(lo);upd()};
   inp.onblur=()=>{if(FS.odo)inp.value=fmt(FS.odo)};
   document.querySelectorAll(".odo .st[data-d]").forEach(b=>b.onclick=()=>{const cur=FS.odo||lo;show(Math.max(lo,cur+ +b.dataset.d));r.value=Math.max(0,Math.min(1000,(FS.odo||lo)-lo))});
   show(lo)}
@@ -839,6 +853,7 @@ function buildForm(){
     ev.target.value="";drawAnx()};
   drawAnx();
   if(ftype!=="despesa") wireOdo();
+  if(EDIT&&ftype!=="despesa")setPerf(EDIT.perfil||"u");
   if(EDIT){const sv=(id,v)=>{const el=document.getElementById(id);if(el&&v!=null)el.value=v};
     sv("fDate",EDIT.date);
     if(ftype==="recarga"){if(FS.kTouched){const k=num(EDIT.kwh)||0;sv("fKwh",fmt(k,1));sv("kR",Math.min(70,k))}
@@ -879,7 +894,7 @@ document.getElementById("saveBtn").onclick=async()=>{
   const date=g("fDate"); if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) return toast("Data inválida",false);
   const e=EDIT?{id:EDIT.id,type:EDIT.type,date,gas:EDIT.gas??S.gas,kml:EDIT.kml??S.kml,created:EDIT.created??Date.now()}:{id:"e"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),type:ftype,date,gas:S.gas,kml:S.kml,created:Date.now()};
   const odo=ftype==="despesa"?null:(FS.odo||null);
-  if(odo!=null){ e.odo=odo }
+  if(odo!=null){ e.odo=odo; const pf=FS.perf||"u"; e.perfil=pf; if(!EDIT||(EDIT.perfil||"u")!==pf)e.kml=kmlOf(pf) }
   if(ftype==="recarga"){const k=FS.kwh;if(!(k>0))return toast("Ajuste a bateria: início e fim iguais",false);e.kwh=Math.round(k*10)/10;e.socIni=FS.a;e.socFim=FS.b;if(FS.medKwh!=null){if(FS.local==="casa")e.kwhMed=1;else e.kwhManual=1}e.local=FS.local;if(e.local==="rua"){const v=num(g("fVal"));if(v==null||v<0)return toast("Informe o valor",false);e.valor=v}}
   if(ftype==="km"){if(odo==null)return toast("Informe o odômetro",false)}
   if(ftype==="despesa"){const v=num(g("fVal"));if(!v||v<=0)return toast("Informe o valor",false);e.valor=v;e.cat=g("fCat");const d=g("fDesc").trim();if(d)e.desc=d.slice(0,80)}
@@ -1019,7 +1034,7 @@ function applyGas(){if(S.gasAuto&&GAS&&GAS.preco>0)S.gas=GAS.preco}
 /* ======================= ajustes ======================= */
 const FIELDS={
   fIni:[["inicio","Data de chegada","início da comparação e das prestações","date"],["odoIni","Odômetro na entrega","km","num"]],
-  fCiv:[["gasAuto","Preço automático","média ANP de Porto Alegre · semanal","bool"],["gas","Gasolina","R$/litro","num"],["kml","Consumo médio","km/l","num"],["seguroCiv","Seguro padrão","R$/ano · se não houver apólice","num"],["ipvaCiv","IPVA padrão","R$/ano · se o ano não estiver lançado","num"],["revCiv","Revisões","R$ por revisão · sem pneus","num"],["revCivKm","Intervalo das revisões","km","num"],["pneuCiv","Jogo de pneus","R$ · com montagem e alinhamento","num"],["pneuCivKm","Duração dos pneus","km","num"]],
+  fCiv:[["gasAuto","Preço automático","média ANP de Porto Alegre · semanal","bool"],["gas","Gasolina","R$/litro","num"],["kml","Consumo urbano","km/l","num"],["kmlMis","Consumo misto","km/l","num"],["kmlEst","Consumo estrada","km/l","num"],["seguroCiv","Seguro padrão","R$/ano · se não houver apólice","num"],["ipvaCiv","IPVA padrão","R$/ano · se o ano não estiver lançado","num"],["revCiv","Revisões","R$ por revisão · sem pneus","num"],["revCivKm","Intervalo das revisões","km","num"],["pneuCiv","Jogo de pneus","R$ · com montagem e alinhamento","num"],["pneuCivKm","Duração dos pneus","km","num"]],
   fFix:[["seguroOra","Seguro padrão","R$/ano · se não houver apólice","num"],["ipvaOra","IPVA padrão","R$/ano · se o ano não estiver lançado","num"],["revOra","Revisões","R$ por revisão · média do plano GWM","num"],["revOraKm","Intervalo das revisões","km","num"],["pneuOra","Jogo de pneus","R$ · com montagem e alinhamento","num"],["pneuOraKm","Duração dos pneus","km","num"]],
   fPlan:[["kmPlan","Km por mês","planejado","num"],["bat","Bateria do ORA 5","kWh · usada no lançamento rápido","num"],["tarifa","Tarifa padrão","R$/kWh · se não houver conta","num"],["kwh100","Consumo","kWh/100 km","num"],["medidor","Medidor no carregador de casa","mostra o slider de kWh medidos em cada recarga em casa","bool"],["perdas","Perdas na recarga","% · estimativa até haver medições","num"]]
 };
@@ -1036,7 +1051,7 @@ function buildSettings(){
   document.querySelectorAll("#v-set .field input").forEach(inp=>inp.addEventListener("input",()=>{
     const k=inp.dataset.k; if(!k) return;
     if(k==="inicio"){if(/^\d{4}-\d{2}-\d{2}$/.test(inp.value)){S.inicio=inp.value;saveSettings();buildCt();recSum();recBanner()}return}
-    const v=num(inp.value); if(v==null||v<0)return; if(["kml","kwh100","revCivKm","pneuCivKm","revOraKm","pneuOraKm"].includes(k)&&v===0)return;
+    const v=num(inp.value); if(v==null||v<0)return; if(["kml","kmlMis","kmlEst","kwh100","revCivKm","pneuCivKm","revOraKm","pneuOraKm"].includes(k)&&v===0)return;
     S[k]=v; saveSettings(); if(k==="odoIni")recSum(); if(/^(rev|pneu)/.test(k))manInfo();
   }));
 }
@@ -1336,7 +1351,7 @@ mkSeg(document.getElementById("patSeg"),t=>{try{localStorage.setItem("oc_pat",t)
 mkSeg(document.getElementById("heroSeg"),t=>{try{localStorage.setItem("oc_hero",t)}catch(e){}render();animHV()});
 mkSeg(document.getElementById("effSeg"),t=>{EFF.d=+t;drawEff()});mkSeg(document.getElementById("effY"),t=>{EFF.y=t;drawEff()});
 /* ======================= atualização automática ======================= */
-const APP_V="202611202204";
+const APP_V="202612010626";
 async function checkUpdate(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const d=await r.json();
   if(d.v&&d.v!==APP_V){const k="oc_upd_"+d.v;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,1);location.replace(location.pathname+"?v="+d.v)}}catch(e){}}
 checkUpdate();document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")checkUpdate()});
