@@ -592,14 +592,20 @@ function drawPat(){
     if(cut>0)s+=`<path d="${path(f,0,cut)}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round"/>`;
     s+=`<path d="${path(f,cut,pts.length-1)}" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="4 5" stroke-linecap="round" opacity=".85"/>`});
   if(ip!==0){const x=X(cut);s+=`<line x1="${x}" x2="${x}" y1="${pt}" y2="${H-pb}" stroke="rgba(245,244,239,.25)"/><text x="${x+4}" y="${pt+8}" fill="rgba(245,244,239,.5)" font-size="9.5">hoje</text>`}
-  const cross=pts.findIndex((p,i)=>i>0&&(pts[i-1].ora-pts[i-1].civ)*(p.ora-p.civ)<0);
-  if(cross>0)s+=`<circle cx="${X(cross)}" cy="${Y(pts[cross].ora)}" r="4.5" fill="#141413" stroke="#5cb88a" stroke-width="2"/>`;
+  // cruzamentos com direção: "sobe" = ORA passa o Civic; "desce" = ORA fica abaixo do Civic
+  const dif=p=>p.ora-p.civ, X2=[];pts.forEach((p,i)=>{if(i>0&&dif(pts[i-1])*dif(p)<0)X2.push({i,up:dif(p)>0})});
+  X2.forEach(c=>{s+=`<circle cx="${X(c.i)}" cy="${Y(pts[c.i].ora)}" r="4.5" fill="#141413" stroke="${c.up?"#5cb88a":"#e0705f"}" stroke-width="2"/>`});
   const ev=Math.ceil(pts.length/5);pts.forEach((p,i)=>{if((i%ev===0&&pts.length-1-i>ev*.85)||i===pts.length-1)s+=`<text x="${X(i)}" y="${H-6}" fill="rgba(245,244,239,.38)" font-size="9.5" text-anchor="${i===0?"start":i===pts.length-1?"end":"middle"}">${mlabel(p.mk)}</text>`});
   svg.innerHTML=s;
   const L=pts[pts.length-1];
   document.getElementById("patSub").textContent=(PM==="r"?"Patrimônio + economia acumulada de rodagem (sem as parcelas)":"FIPE − saldo devedor")+` · projeção: ORA −${fmt(c.depOra1)}% no 1º ano e −${fmt(c.depOra)}%/ano depois, Civic −${fmt(c.depCiv)}%/ano`;
-  document.getElementById("patTxt").innerHTML=(cross>0?`O ORA passa o Civic ${PM==="r"?"(patrimônio + economia)":"em patrimônio"} em <b>${mname(pts[cross].mk)}</b>. `:pts[0].ora<pts[0].civ&&L.ora<L.civ?"Pela projeção, o ORA não passa o Civic até a última parcela. ":"")+
-    `Na última parcela (${mname(L.mk)}): ORA <b>${brl(L.ora)}</b> × Civic <b>${brl(L.civ)}</b>.`+(PM==="r"?` Economia de rodagem acumulada até lá: <b>${brl(acc)}</b> (real até hoje, plano depois).`:"")+(I.gap>0?` <span style="color:var(--red)">Confira o contrato em Custos.</span>`:"");
+  const qual=PM==="r"?" (patrimônio + economia)":" em patrimônio",mn2=c=>`<b>${mname(pts[c.i].mk)}</b>`;
+  let txt="";
+  if(!X2.length)txt=dif(pts[0])>=0?`O ORA fica à frente do Civic${qual} durante todo o contrato. `:`Pela projeção, o ORA não passa o Civic${qual} até a última parcela. `;
+  else X2.forEach((c,j)=>{txt+=j===0?(c.up?`O ORA passa o Civic${qual} em ${mn2(c)}`:`O ORA começa à frente, mas fica abaixo do Civic${qual} em ${mn2(c)}`):(c.up?`, volta a passar em ${mn2(c)}`:`, volta a ficar abaixo em ${mn2(c)}`)});
+  if(X2.length){const lastC=X2[X2.length-1];txt+=lastC.up?". ":" e não volta a passar até a última parcela. "}
+  document.getElementById("patTxt").innerHTML=txt+
+    `Na última parcela (${mname(L.mk)}): ORA <b>${brl(L.ora)}</b> × Civic <b>${brl(L.civ)}</b>.`+(PM==="r"?` Economia de rodagem acumulada até lá: <b>${brl(acc)}</b> (real até hoje, projeção com preços atuais depois).`:"")+(I.gap>0?` <span style="color:var(--red)">Confira o contrato em Custos.</span>`:"");
 }
 let EFF={d:0,y:"z"};
 function drawEff(){
@@ -1355,7 +1361,7 @@ mkSeg(document.getElementById("patSeg"),t=>{try{localStorage.setItem("oc_pat",t)
 mkSeg(document.getElementById("heroSeg"),t=>{try{localStorage.setItem("oc_hero",t)}catch(e){}render();animHV()});
 mkSeg(document.getElementById("effSeg"),t=>{EFF.d=+t;drawEff()});mkSeg(document.getElementById("effY"),t=>{EFF.y=t;drawEff()});
 /* ======================= atualização automática ======================= */
-const APP_V="202612151554";
+const APP_V="202612151608";
 async function checkUpdate(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const d=await r.json();
   if(d.v&&d.v!==APP_V){const k="oc_upd_"+d.v;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,1);location.replace(location.pathname+"?v="+d.v)}}catch(e){}}
 checkUpdate();document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")checkUpdate()});
