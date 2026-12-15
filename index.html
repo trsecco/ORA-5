@@ -1173,7 +1173,7 @@ function buildCt(){
     <div><span>FIPE ORA 5${lo?" ("+mlabel(lo)+")":""}</span><b>${brl(fipeAt("ora",hoje.slice(0,7)))}</b></div>
     <div><span>FIPE Civic${lc?" ("+mlabel(lc)+")":""}</span><b>${brl(fipeAt("civic",hoje.slice(0,7)))}</b></div>
     <div class="hl"><span>Patrimônio hoje: ORA × Civic</span><b style="color:${pt.ora>=pt.civ?"var(--green)":"var(--red)"}">${brl(pt.ora)} × ${brl(pt.civ)}</b></div>
-    ${I.gap>0?`<div><span style="color:var(--red)">Atenção: as parcelas (${fmt(I.n)} × ${brl(I.pmt)} = ${brl(I.n*I.pmt)}) não cobrem o financiado. Faltam ${brl(I.gap)} de entrada.</span></div>`:""}
+    ${I.gap>0?`<div><span style="color:var(--red)">Atenção: as parcelas (${fmt(I.n)} × ${brl(I.pmt)} = ${brl(I.n*I.pmt)}) não cobrem o valor emprestado. Faltam ${brl(I.gap)} de entrada.</span></div>`:""}
   </div></div>`;
   document.getElementById("fCt").innerHTML=h;
   document.querySelectorAll("#fCt [data-ct]").forEach(inp=>inp.addEventListener("change",()=>{const k=inp.dataset.ct;S.ct=CT();
@@ -1362,7 +1362,7 @@ mkSeg(document.getElementById("patSeg"),t=>{try{localStorage.setItem("oc_pat",t)
 mkSeg(document.getElementById("heroSeg"),t=>{try{localStorage.setItem("oc_hero",t)}catch(e){}render();animHV()});
 mkSeg(document.getElementById("effSeg"),t=>{EFF.d=+t;drawEff()});mkSeg(document.getElementById("effY"),t=>{EFF.y=t;drawEff()});
 /* ======================= atualização automática ======================= */
-const APP_V="202612151620";
+const APP_V="202612151622";
 async function checkUpdate(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const d=await r.json();
   if(d.v&&d.v!==APP_V){const k="oc_upd_"+d.v;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,1);location.replace(location.pathname+"?v="+d.v)}}catch(e){}}
 checkUpdate();document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")checkUpdate()});
