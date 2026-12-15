@@ -376,8 +376,12 @@ let S={...DEF}, E=[], db=null, ready=false, GAS=null;
 try{const s=JSON.parse(localStorage.getItem("oc_s")||"null");if(s){S={...DEF,...s};if(s.seguroExtra!=null&&s.seguroOra==null)S.seguroOra=(s.seguroCiv??DEF.seguroCiv)+s.seguroExtra}}catch(e){}
 const FAT=()=>(S.faturas||[]).filter(f=>f&&f.de&&f.ate&&num(f.tarifa)>0).sort((a,b)=>a.ate<b.ate?-1:1);
 if(S.ct&&S.ct.depOra1==null){S.ct.depOra1=15;if(S.ct.depOra===12)S.ct.depOra=7;if(S.ct.depCiv===5)S.ct.depCiv=4}
+/* reajuste já anunciado e ainda sem conta: vale como tarifa provisória até chegar uma conta com leitura depois da data */
+const TAR_PROV={t:1.28,desde:"2026-11-22",nota:"estimativa após a revisão da CEEE (+22,5% na baixa tensão, desde 22/11/2026)"};
 const tarD=d=>{const L=FAT();const f=L.find(f=>d>f.de&&d<=f.ate);if(f)return{t:num(f.tarifa),f,fat:true};
-  const last=L[L.length-1];return last&&d>last.ate?{t:num(last.tarifa),f:last,fat:false}:{t:S.tarifa,f:null,fat:false}};
+  const last=L[L.length-1];
+  if(TAR_PROV&&d>=TAR_PROV.desde&&(!last||last.ate<TAR_PROV.desde)&&(!last||d>last.ate))return{t:TAR_PROV.t,f:last||null,fat:false,est:true};
+  return last&&d>last.ate?{t:num(last.tarifa),f:last,fat:false}:{t:S.tarifa,f:null,fat:false}};
 // migração do formato antigo (valores por ano)
 if(S.anos&&Object.keys(S.anos).length){S.seguros=S.seguros||[];S.ipvas=S.ipvas||[];
   for(const[y,o]of Object.entries(S.anos)){
@@ -650,7 +654,7 @@ function detail(e,iv,td){const D=[];const add=(l,v,h)=>{if(v!=null&&v!=="")D.pus
     add("Energia da tomada",fmt(kw,1)+" kWh "+(e.kwhMed?"· medida":e.kwhManual?"· do carregador":"· estimada"));
     if(ef!=null){add("Eficiência do carregador",fmt(ef*100,1)+"%",true); add("Perdas na recarga",fmt(kw-kb,1)+" kWh ("+fmt((1/ef-1)*100,1)+"%)")}
     else if(kb!=null) add("Eficiência do carregador","sem medição (estimativa "+fmt(100/(1+perdasEf()/100),1)+"%)");
-    add("Custo",brl2(cost)); if(td) add("Tarifa",brl2(td.t)+"/kWh "+(td.fat?"· conta "+mlabel(td.f.ref):"· provisória"));
+    add("Custo",brl2(cost)); if(td) add("Tarifa",brl2(td.t)+"/kWh "+(td.fat?"· conta "+mlabel(td.f.ref):td.est?"· estimada (reajuste CEEE)":"· provisória"));
     if(kb) add("Custo por kWh na bateria",brl2(cost/kb));
     if(iv){add("Km desde a leitura anterior",fmt(iv.km)+" km"); if(iv.c){add("Consumo no trecho",fmt(iv.c,1)+" kWh/100 km");add("Custo por km",brl2(cost/iv.km))}
       const g=iv.km/(e.kml??S.kml)*(e.gas??S.gas); add("Civic gastaria no trecho",brl2(g)+" de gasolina"); add("Economia no trecho",brl2(g-cost),true)}
@@ -828,7 +832,7 @@ function buildForm(){
       document.getElementById("cBat").textContent=fmt(bat,1)+" kWh";
       document.getElementById("cWall").textContent=fmt(wall,1)+" kWh"+(med!=null?" ✓":"");
       if(FS.local==="casa"){const td=tarD(dt.value||todayISO());document.getElementById("cCost").textContent=brl2(wall*td.t);
-        hint.innerHTML=`Tarifa: <b>${brl2(td.t)}/kWh</b> ${td.fat?"(conta "+mlabel(td.f.ref)+")":td.f?"(provisória)":"(padrão)"} · ${med!=null?"energia medida":"perdas de recarga "+fmt(perdasEf(),1)+"%"+(perdasMed()?" (medidas)":" (estimadas)")} · bateria ${fmt(S.bat,1)} kWh.`}
+        hint.innerHTML=`Tarifa: <b>${brl2(td.t)}/kWh</b> ${td.fat?"(conta "+mlabel(td.f.ref)+")":td.est?"(estimada · reajuste CEEE)":td.f?"(provisória)":"(padrão)"} · ${med!=null?"energia medida":"perdas de recarga "+fmt(perdasEf(),1)+"%"+(perdasMed()?" (medidas)":" (estimadas)")} · bateria ${fmt(S.bat,1)} kWh.`}
       else{const v=num((document.getElementById("fVal")||{}).value||"");document.getElementById("cCost").textContent=v?brl2(v):"—";hint.textContent="No eletroposto, informe quanto pagou. Se o carregador mostrar os kWh, use “Informar kWh do carregador”."}};
     mkSeg(document.getElementById("locSeg"),l=>{FS.local=l;FS.measure=l==="casa"?!!S.medidor:false;FS.kTouched=false;document.getElementById("valRow").style.display=l==="rua"?"block":"none";upd()});
     dualSlider(document.getElementById("dual"),FS.a,FS.b,(a,b)=>{FS.a=a;FS.b=b;upd()});
@@ -1109,7 +1113,7 @@ function buildPeriods(){
     <div class="field"><label>Custo do kWh<small>calculado · pode editar</small></label><input id="fTa" inputmode="decimal" placeholder="0,00"></div>
   </div>
   <div style="display:flex;gap:8px;padding:12px 0"><button class="btn sm" id="fatAdd">+ Adicionar conta</button><button class="btn sm" id="fatCancel" style="display:none">Cancelar</button></div>
-  <div class="sub" style="padding:0 0 12px">Cada recarga em casa usa a conta cujo período de leitura inclui a data dela. Recargas depois da última leitura usam a última tarifa como provisória, até a próxima conta chegar.</div>
+  <div class="sub" style="padding:0 0 12px">Cada recarga em casa usa a conta cujo período de leitura inclui a data dela. Recargas depois da última leitura usam a última tarifa como provisória, até a próxima conta chegar.${TAR_PROV&&(()=>{const L=FAT(),l=L[L.length-1];return !l||l.ate<TAR_PROV.desde})()?` Agora: <b>${brl2(TAR_PROV.t)}/kWh</b>, ${TAR_PROV.nota}; some sozinha quando a primeira conta com a tarifa nova chegar.`:""}</div>
   <div style="border-top:1px solid var(--line)"><div class="field"><label>Senha das contas automáticas<small>fica só neste iPhone e no backup</small></label><input id="ckIn" type="password" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-…" value="${esc(S.contasKey||"")}"></div>
   <div class="sub" id="ckSt" style="font-size:12px;padding:0 0 12px">${CK_ST}</div></div>`;
   {const ci=document.getElementById("ckIn");ci.onchange=()=>{S.contasKey=ci.value.trim().toUpperCase();saveSettings();CK_ST="Verificando…";ckShow();loadContas()}}
@@ -1351,7 +1355,7 @@ mkSeg(document.getElementById("patSeg"),t=>{try{localStorage.setItem("oc_pat",t)
 mkSeg(document.getElementById("heroSeg"),t=>{try{localStorage.setItem("oc_hero",t)}catch(e){}render();animHV()});
 mkSeg(document.getElementById("effSeg"),t=>{EFF.d=+t;drawEff()});mkSeg(document.getElementById("effY"),t=>{EFF.y=t;drawEff()});
 /* ======================= atualização automática ======================= */
-const APP_V="202612010626";
+const APP_V="202612151554";
 async function checkUpdate(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const d=await r.json();
   if(d.v&&d.v!==APP_V){const k="oc_upd_"+d.v;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,1);location.replace(location.pathname+"?v="+d.v)}}catch(e){}}
 checkUpdate();document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")checkUpdate()});
