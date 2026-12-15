@@ -574,7 +574,7 @@ function rodPlan(mk){const y=mk.slice(0,4),mi=+mk.slice(5,7)-1,d0=mk+"-01",d1=is
   return fuel+civ-ora}
 function drawPat(){
   const svg=document.getElementById("pat");if(!svg)return;const W=svg.clientWidth||340,H=200,pl=40,pb=22,pt=12;
-  const st=parcStart(),n=+S.nParc||0,hoje=todayISO(),c=CT(),I=ctInfo();
+  const st=S.inicio,n=+S.nParc||0,hoje=todayISO(),c=CT(),I=ctInfo();
   let PM="p";try{PM=localStorage.getItem("oc_pat")||"p"}catch(e){}
   document.querySelectorAll("#patSeg button").forEach(b=>b.classList.toggle("on",b.dataset.t===PM));segInd(document.getElementById("patSeg"));
   const CL=compute().L,real={};CL.forEach(m=>real[m.k]=m.ecoTot+m.parc); const hk=hoje.slice(0,7);
@@ -734,7 +734,8 @@ function perdasEf(){const m=perdasMed();return m?m.p:S.perdas}
 let FIPE={ora:{hist:{"2026-11":162318}},civic:{hist:{"2026-11":71094}}};
 const CT=()=>({...DEF.ct,...(S.ct||{})});
 const monthsBetween=(a,b)=>(+b.slice(0,4)-+a.slice(0,4))*12+(+b.slice(5,7)-+a.slice(5,7));
-function parcStart(){return S.inicio}
+/* 1ª parcela: dia 10 do mês seguinte ao recebimento do ORA */
+function parcStart(){return addM(S.inicio.slice(0,7),1)+"-10"}
 function ctInfo(){const c=CT(),n=+S.nParc||0,pmt=+S.parcela||0,P=c.preco-c.civic-c.cash;let i=0,gap=0;
   if(P>0&&n>0&&pmt>0){if(n*pmt>P+1){let lo=0,hi=.1;for(let k=0;k<80;k++){const m=(lo+hi)/2,pv=pmt*(1-Math.pow(1+m,-n))/m;if(pv>P)lo=m;else hi=m}i=(lo+hi)/2}else gap=P-n*pmt}
   return{P,n,pmt,i,gap}}
@@ -1161,7 +1162,7 @@ function buildCt(){
   const fo=FIPE.ora||{},fc=FIPE.civic||{},lk=o=>{const ks=Object.keys((o&&o.hist)||{}).sort();return ks.length?ks[ks.length-1]:null};
   const lo=lk(fo),lc=lk(fc);
   let h=F.map(([k,l,u])=>f(k,l,u,c[k],`data-ct="${k}"`)).join("")+P2.map(([k,l,u])=>f(k,l,u,S[k],`data-k2="${k}"`)).join("")+
-   `<div class="field"><label>Início dos pagamentos<small>data de chegada do ORA · altere em Ajustes</small></label><b style="font-size:15px">${st.split("-").reverse().join("/")}</b></div>`+
+   `<div class="field"><label>1ª parcela<small>dia 10 do mês seguinte à chegada do ORA</small></label><b style="font-size:15px">${st.split("-").reverse().join("/")}</b></div>`+
    D.map(([k,l,u])=>f(k,l,u,c[k],`data-ct="${k}"`)).join("");
   const tx=I.i>0?`${fmt(I.i*100,2)}% a.m. (${fmt((Math.pow(1+I.i,12)-1)*100,1)}% a.a.)`:"0% (sem juros)";
   h+=`<div class="det open" style="display:block"><div class="din" style="padding:4px 0 12px">
@@ -1361,7 +1362,7 @@ mkSeg(document.getElementById("patSeg"),t=>{try{localStorage.setItem("oc_pat",t)
 mkSeg(document.getElementById("heroSeg"),t=>{try{localStorage.setItem("oc_hero",t)}catch(e){}render();animHV()});
 mkSeg(document.getElementById("effSeg"),t=>{EFF.d=+t;drawEff()});mkSeg(document.getElementById("effY"),t=>{EFF.y=t;drawEff()});
 /* ======================= atualização automática ======================= */
-const APP_V="202612151608";
+const APP_V="202612151620";
 async function checkUpdate(){try{const r=await fetch("version.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const d=await r.json();
   if(d.v&&d.v!==APP_V){const k="oc_upd_"+d.v;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,1);location.replace(location.pathname+"?v="+d.v)}}catch(e){}}
 checkUpdate();document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")checkUpdate()});
